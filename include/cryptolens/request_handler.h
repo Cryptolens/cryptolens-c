@@ -16,7 +16,7 @@ typedef void cryptolens_RHP_builder_t;
 #endif
 
 cryptolens_RH_t *
-cryptolens_RH_new();
+cryptolens_RH_new(cryptolens_error_t *);
 
 void
 cryptolens_RH_destroy(cryptolens_RH_t *);
