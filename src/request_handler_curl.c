@@ -165,6 +165,24 @@ end:
   return;
 }
 
+#if defined(CRYPTOLENS_ENABLE_ML_DSA) || defined(CRYPTOLENS_ENABLE_ML_KEM)
+void
+cryptolens_RHP_add_form_argument(cryptolens_error_t * e, cryptolens_RHP_builder_t * o, char const* key, char const* value)
+{
+  if (cryptolens_check_error(e)) { return; }
+
+  char *escaped_key = curl_easy_escape(o->rh->curl, key, 0);
+  char *escaped_value = curl_easy_escape(o->rh->curl, value, 0);
+  if (escaped_key && escaped_value) {
+    cryptolens_RHP_add_argument(e, o, escaped_key, escaped_value);
+  } else {
+    cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_ALLOC_FAILED, 4);
+  }
+  curl_free(escaped_key);
+  curl_free(escaped_value);
+}
+#endif
+
 static
 void
 null_terminate(cryptolens_error_t * e, cryptolens_RHP_builder_t * o)
