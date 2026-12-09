@@ -165,7 +165,7 @@ end:
   return;
 }
 
-#if defined(CRYPTOLENS_ENABLE_ML_DSA) || defined(CRYPTOLENS_ENABLE_ML_KEM)
+#if defined(CRYPTOLENS_ENABLE_ML_DSA)
 void
 cryptolens_RHP_add_form_argument(cryptolens_error_t * e, cryptolens_RHP_builder_t * o, char const* key, char const* value)
 {

@@ -35,7 +35,7 @@ cryptolens_RHP_destroy(cryptolens_RHP_builder_t *);
 void
 cryptolens_RHP_add_argument(cryptolens_error_t *, cryptolens_RHP_builder_t *, char const*, char const*);
 
-#if defined(CRYPTOLENS_ENABLE_ML_DSA) || defined(CRYPTOLENS_ENABLE_ML_KEM)
+#if defined(CRYPTOLENS_ENABLE_ML_DSA)
 void
 cryptolens_RHP_add_form_argument(cryptolens_error_t *, cryptolens_RHP_builder_t *, char const*, char const*);
 #endif
