@@ -212,6 +212,14 @@ end:
   return;
 }
 
+#ifdef CRYPTOLENS_ENABLE_ML_DSA
+void
+cryptolens_RHP_add_form_argument(cryptolens_error_t * e, cryptolens_RHP_builder_t * o, char const* key, char const* value)
+{
+  cryptolens_RHP_add_argument(e, o, key, value);
+}
+#endif
+
 static
 void
 null_terminate(cryptolens_error_t * e, cryptolens_RHP_builder_t * o)

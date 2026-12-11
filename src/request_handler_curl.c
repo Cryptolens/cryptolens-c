@@ -80,13 +80,17 @@ cryptolens_RHP_new(cryptolens_error_t *e, cryptolens_RH_t * rh, char const* meth
 
   o = (cryptolens_RHP_builder_t *)malloc(sizeof(cryptolens_RHP_builder_t));
   if (!o) { cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_ALLOC_FAILED, 2); goto error; }
-  n = strlen(BASE_URL);
+  const char *base = BASE_URL;
+  if (strncmp(method, "https://", 8) == 0 || strncmp(method, "http://", 7) == 0) {
+    base = "";
+  }
+  n = strlen(base);
   m = strlen(method);
   url = (char *)malloc(n + m + 1);
   if (!url) { cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_ALLOC_FAILED, 3); goto error; }
 
   pos = 0;
-  for (size_t i = 0; i < n; ++i) { url[pos++] = BASE_URL[i]; }
+  for (size_t i = 0; i < n; ++i) { url[pos++] = base[i]; }
   for (size_t i = 0; i < m; ++i) { url[pos++] = method[i]; }
   url[pos] = '\0';
 
@@ -164,6 +168,24 @@ error:
 end:
   return;
 }
+
+#if defined(CRYPTOLENS_ENABLE_ML_DSA)
+void
+cryptolens_RHP_add_form_argument(cryptolens_error_t * e, cryptolens_RHP_builder_t * o, char const* key, char const* value)
+{
+  if (cryptolens_check_error(e)) { return; }
+
+  char *escaped_key = curl_easy_escape(o->rh->curl, key, 0);
+  char *escaped_value = curl_easy_escape(o->rh->curl, value, 0);
+  if (escaped_key && escaped_value) {
+    cryptolens_RHP_add_argument(e, o, escaped_key, escaped_value);
+  } else {
+    cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_ALLOC_FAILED, 4);
+  }
+  curl_free(escaped_key);
+  curl_free(escaped_value);
+}
+#endif
 
 static
 void
