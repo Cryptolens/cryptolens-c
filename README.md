@@ -49,6 +49,28 @@ With ML-DSA enabled, call `cryptolens_activate_hosted_ml_dsa_license(&error, tok
 
 These methods send `LicenseFormat=MLDsaV1` to `https://api.cryptolens.io` and verify the response using your trusted publisher public key before returning claims. Use GetKey to retrieve license state without activating a device. Your application still applies its license policy to the verified claims.
 
+## Choose the signature algorithm in configuration
+
+The configured Activate and GetKey methods return verified claims. RSA is the default and uses PEM. To use ML-DSA-44, supply the trusted public key as a PEM string or a single line of standard Base64 containing its DER SubjectPublicKeyInfo, without the PEM header and footer. The existing ML-DSA verification helpers accept both key encodings.
+
+The example reads the public key from an environment string. Set the token, license key, machine code and product ID for your application. For on-premises licensing, set `options.server_url` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
+
+```c
+#include <stdlib.h>
+#include <cryptolens/license_server_ml_dsa.h>
+
+cryptolens_license_options_t options = {0};
+options.public_key = getenv("DEVOLENS_PUBLIC_KEY");
+options.signature_algorithm = CRYPTOLENS_LICENSE_ML_DSA_44;
+const char *token = getenv("DEVOLENS_TOKEN");
+const char *key = getenv("DEVOLENS_LICENSE_KEY");
+cryptolens_error_t error = {0};
+char *claims = cryptolens_activate_configured(&error, &options, token, 1234, key, machine_code, 0);
+char *current = cryptolens_get_key_configured(&error, &options, token, 1234, key);
+cryptolens_free_ml_dsa_claims(claims);
+cryptolens_free_ml_dsa_claims(current);
+```
+
 ### Verifying ML-DSA activation files
 
 Call `cryptolens_verify_ml_dsa_activation_file` with the downloaded `.skm` path, the trusted publisher public key in SubjectPublicKeyInfo PEM, the expected product ID, and the expected license key. The file loader accepts files up to 8 MiB and returns the verified license claims.
