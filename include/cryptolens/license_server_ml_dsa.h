@@ -18,7 +18,8 @@ void cryptolens_free_ml_dsa_claims(char *claims);
 
 typedef enum {
   CRYPTOLENS_LICENSE_RSA = 0,
-  CRYPTOLENS_LICENSE_ML_DSA_44 = 1
+  CRYPTOLENS_LICENSE_ML_DSA_44 = 1,
+  CRYPTOLENS_LICENSE_AUTO = 2
 } cryptolens_license_signature_t;
 
 typedef struct {

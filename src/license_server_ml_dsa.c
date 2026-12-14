@@ -186,12 +186,23 @@ static char *request_license(cryptolens_error_t *error, const char *endpoint,
   if (!error || cryptolens_check_error(error)) { return NULL; }
   if (!options || !token || !options->public_key || product_id <= 0 || !license_key || !*license_key
       || (options->signature_algorithm != CRYPTOLENS_LICENSE_RSA
-          && options->signature_algorithm != CRYPTOLENS_LICENSE_ML_DSA_44)) {
+          && options->signature_algorithm != CRYPTOLENS_LICENSE_ML_DSA_44
+          && options->signature_algorithm != CRYPTOLENS_LICENSE_AUTO)) {
     cryptolens_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
     return NULL;
   }
 
   int ml_dsa = options->signature_algorithm == CRYPTOLENS_LICENSE_ML_DSA_44;
+  if (options->signature_algorithm == CRYPTOLENS_LICENSE_AUTO) {
+    EVP_PKEY *key = read_signing_key(options->public_key, 1);
+    ml_dsa = key && EVP_PKEY_is_a(key, "ML-DSA-44") == 1;
+    int rsa = key && EVP_PKEY_is_a(key, "RSA") == 1;
+    EVP_PKEY_free(key);
+    if (!ml_dsa && !rsa) {
+      cryptolens_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
+      return NULL;
+    }
+  }
   if (options->server_url) {
     const char *base = options->server_url;
     size_t size = strlen(base);
