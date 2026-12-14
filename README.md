@@ -53,19 +53,18 @@ These methods send `LicenseFormat=MLDsaV1` to `https://api.cryptolens.io` and ve
 
 The configured Activate and GetKey methods return verified claims. RSA is the zero-initialized default and uses PEM. Set `signature_algorithm` to `CRYPTOLENS_LICENSE_AUTO` to infer the algorithm from the public key. To use ML-DSA-44, supply the trusted public key as a PEM string or a single line of standard Base64 containing its DER SubjectPublicKeyInfo, without the PEM header and footer. The existing ML-DSA verification helpers accept both key encodings.
 
-The example reads the public key from an environment string. Set the token, license key, machine code and product ID for your application. For on-premises licensing, set `options.server_url` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
+Replace the example strings with your trusted public key, access token, and license key. Set the machine code and product ID for your application. For on-premises licensing, set `options.server_url` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
 
 Build with `CRYPTOLENS_ENABLE_ML_DSA=ON`. Use RSA PEM for RSA or a PEM or one-line key for ML-DSA-44. `CRYPTOLENS_LICENSE_AUTO` selects the online algorithm from the key. The file loader shown verifies an ML-DSA file against the expected product ID and license key. Use the existing RSA offline verification path for RSA files.
 
 Call the operation you need. Activate can assign a device, GetKey reads the license, and loading a file works offline.
 
 ```c
-#include <stdlib.h>
 #include <cryptolens/license_server_ml_dsa.h>
 
-const char *public_key = getenv("DEVOLENS_PUBLIC_KEY");
-const char *token = getenv("DEVOLENS_TOKEN");
-const char *key = getenv("DEVOLENS_LICENSE_KEY");
+const char *public_key = "YOUR_ONE_LINE_ML_DSA_44_PUBLIC_KEY";
+const char *token = "YOUR_ACTIVATE_AND_GET_KEY_ACCESS_TOKEN";
+const char *key = "YOUR_LICENSE_KEY";
 const int product_id = 1234;
 
 cryptolens_license_options_t options = {0};
