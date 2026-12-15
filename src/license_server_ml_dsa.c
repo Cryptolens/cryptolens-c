@@ -192,16 +192,14 @@ static char *request_license(cryptolens_error_t *error, const char *endpoint,
     return NULL;
   }
 
-  int ml_dsa = options->signature_algorithm == CRYPTOLENS_LICENSE_ML_DSA_44;
-  if (options->signature_algorithm == CRYPTOLENS_LICENSE_AUTO) {
-    EVP_PKEY *key = read_signing_key(options->public_key, 1);
-    ml_dsa = key && EVP_PKEY_is_a(key, "ML-DSA-44") == 1;
-    int rsa = key && EVP_PKEY_is_a(key, "RSA") == 1;
-    EVP_PKEY_free(key);
-    if (!ml_dsa && !rsa) {
-      cryptolens_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
-      return NULL;
-    }
+  EVP_PKEY *key = read_signing_key(options->public_key, options->signature_algorithm != CRYPTOLENS_LICENSE_RSA);
+  int ml_dsa = key && EVP_PKEY_is_a(key, "ML-DSA-44") == 1;
+  int rsa = key && EVP_PKEY_is_a(key, "RSA") == 1 && strstr(options->public_key, "-----BEGIN ") != NULL;
+  EVP_PKEY_free(key);
+  if ((!ml_dsa && !rsa) || (options->signature_algorithm == CRYPTOLENS_LICENSE_ML_DSA_44 && !ml_dsa)
+      || (options->signature_algorithm == CRYPTOLENS_LICENSE_RSA && !rsa)) {
+    cryptolens_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
+    return NULL;
   }
   if (options->server_url) {
     const char *base = options->server_url;
