@@ -1,5 +1,7 @@
 # Cryptolens Client API for C
 
+We recommend using our [C++ SDK](https://github.com/Cryptolens/cryptolens-cpp) whenever possible, as it supports more methods than the C SDK.
+
 ## Activating a license
 
 You can use either your RSA public key from [QuickStart](https://app.cryptolens.io/docs/api/v3/QuickStart) or the one-line ML-DSA Publisher Public Key from [Account Security](https://app.cryptolens.io/Security#license-signing-keys). The SDK selects the signature algorithm based on the public key you pass to it.
@@ -49,7 +51,7 @@ char *license = cryptolens_key_get(&error, token, public_key, product_id, key);
 
 Both methods verify the signature, product ID and license key before returning the license as JSON. You can also use a PEM public key. If you already use `cryptolens_activate` with RSA, you can continue using it as before.
 
-If either method fails, you can find the error code in `error.reason`. The named error codes are defined in [error.h](include/cryptolens/error.h).
+If either method fails, check `error.reason` and `error.subsystem`. See [Error codes](ERRORS.md) for details.
 
 If you get `CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED` (30), check that your access token allows the API to return the license key. This applies to both RSA and ML-DSA.
 
