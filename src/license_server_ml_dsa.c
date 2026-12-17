@@ -16,6 +16,7 @@
 #include "cryptolens/license_server_ml_dsa.h"
 #define CRYPTOLENS_COMPILING
 #include "cryptolens/request_handler.h"
+#include "cryptolens/machine_code_computer.h"
 
 static int public_key_id(EVP_PKEY *key, char output[65])
 {
@@ -48,9 +49,8 @@ static unsigned char ascii_upper(unsigned char ch)
   return ch >= 'a' && ch <= 'z' ? (unsigned char)(ch - 'a' + 'A') : ch;
 }
 
-static int license_key_matches(const cJSON *license, const char *expected)
+static int license_key_matches(const cJSON *field, const char *expected)
 {
-  const cJSON *field = cJSON_GetObjectItemCaseSensitive(license, "Key");
   if (!cJSON_IsString(field) || !field->valuestring) { return 0; }
 
   const char *actual = field->valuestring;
@@ -243,8 +243,13 @@ static char *verify_license(cryptolens_error_t *error, const char *response_json
   const cJSON *license = ml_dsa ? cJSON_GetObjectItemCaseSensitive(signed_payload, "license") : signed_payload;
   const cJSON *product = cJSON_GetObjectItemCaseSensitive(license, "ProductId");
   char *claims = NULL;
-  if (cJSON_IsNumber(product) && product->valuedouble == product_id && license_key_matches(license, license_key)) {
-    claims = cJSON_PrintUnformatted(license);
+  if (cJSON_IsNumber(product) && product->valuedouble == product_id) {
+    const cJSON *field = cJSON_GetObjectItemCaseSensitive(license, "Key");
+    if (!ml_dsa && error && (!field || cJSON_IsNull(field))) {
+      cryptolens_weak_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED, 0);
+    } else if (license_key_matches(field, license_key)) {
+      claims = cJSON_PrintUnformatted(license);
+    }
   }
   cJSON_Delete(signed_payload);
   return claims;
@@ -405,8 +410,22 @@ char *cryptolens_get_hosted_ml_dsa_license(cryptolens_error_t *error, const char
 char *cryptolens_activate_configured(cryptolens_error_t *error, const cryptolens_license_options_t *options,
     const char *token, int product_id, const char *license_key, const char *machine_code, int floating_time_interval)
 {
-  return request_license(error, "api/key/Activate", options, token, product_id, license_key,
-      machine_code ? machine_code : "", floating_time_interval);
+  if (!error || cryptolens_check_error(error)) { return NULL; }
+
+  char *configured = NULL;
+  if (!machine_code) {
+    configured = cryptolens_MC_get_machine_code(error);
+    if (!configured) {
+      cryptolens_weak_set_error(error, CRYPTOLENS_ES_MC, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
+      return NULL;
+    }
+    machine_code = configured;
+  }
+
+  char *claims = request_license(error, "api/key/Activate", options, token, product_id, license_key,
+      machine_code, floating_time_interval);
+  if (configured) { cryptolens_MC_destroy_machine_code(configured); }
+  return claims;
 }
 
 char *cryptolens_get_key_configured(cryptolens_error_t *error, const cryptolens_license_options_t *options,

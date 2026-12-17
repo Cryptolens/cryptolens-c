@@ -82,6 +82,16 @@ for (const [name, keys] of [['RSA', rsa], ['ML-DSA-44', ml]]) {
     });
   }
 
+  test(name + ' uses the configured machine code only for NULL', async () => {
+    reply = keys.response();
+    assert.deepEqual(JSON.parse(await sdk('ActivateDefault', keys.dashboardKey)), license);
+    assert.equal(lastRequest.form.MachineCode, 'configured +/&');
+    assert.equal(lastRequest.form.FloatingTimeInterval, '60');
+    assert.deepEqual(JSON.parse(await sdk('ActivateEmpty', keys.dashboardKey)), license);
+    assert.equal(lastRequest.form.MachineCode, '');
+    assert.equal(lastRequest.form.FloatingTimeInterval, undefined);
+  });
+
   test(name + ' rejects wrong products, different keys and damaged signatures', async () => {
     reply = keys.response({ ...license, ProductId: 4321 });
     assert.equal(await sdk('GetKey', keys.dashboardKey), 'error 13');
@@ -107,6 +117,30 @@ for (const [name, keys] of [['RSA', rsa], ['ML-DSA-44', ml]]) {
     }
   });
 }
+
+test('RSA reports a missing license key for restricted Activate and GetKey responses', async () => {
+  for (const method of ['Activate', 'GetKey']) {
+    for (const Key of [null, undefined]) {
+      reply = rsa.response({ ...license, Key });
+      assert.equal(await sdk(method, rsa.dashboardKey), 'error 30');
+    }
+  }
+});
+
+test('missing keys do not mask invalid signatures, products or malformed claims', async () => {
+  reply = rsa.response({ ...license, Key: null });
+  const signature = Buffer.from(reply.signature, 'base64');
+  signature[0] ^= 1;
+  reply.signature = signature.toString('base64');
+  assert.equal(await sdk('GetKey', rsa.dashboardKey), 'error 13');
+
+  reply = rsa.response({ ...license, ProductId: 4321, Key: null });
+  assert.equal(await sdk('GetKey', rsa.dashboardKey), 'error 13');
+  reply = rsa.response({ ...license, Key: 123 });
+  assert.equal(await sdk('GetKey', rsa.dashboardKey), 'error 13');
+  reply = ml.response({ ...license, Key: null });
+  assert.equal(await sdk('GetKey', ml.dashboardKey), 'error 13');
+});
 
 test('ML-DSA checks the signed format, algorithm and key ID exactly', async () => {
   for (const fields of [{ format: 'mldsaV1' }, { algorithm: 'ml-dsa-44' }, { keyId: 'wrong' }]) {

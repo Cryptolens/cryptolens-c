@@ -20,6 +20,8 @@
 #define CRYPTOLENS_ER_KEY_NOT_FOUND 27
 #define CRYPTOLENS_ER_KEY_BLOCKED 28
 #define CRYPTOLENS_ER_DEVICE_LIMIT_REACHED 29
+/* The signed RSA response omitted Key. Check the access token's field permissions. */
+#define CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED 30
 
 typedef struct cryptolens_error {
   // TODO: Change from int to uint64_t?

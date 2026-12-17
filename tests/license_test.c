@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <cryptolens/cryptolens.h>
+#include <cryptolens/machine_code_computer_static.h>
+
+void cryptolens_MC_destroy(void);
 
 int main(int argc, char **argv)
 {
@@ -15,8 +18,13 @@ int main(int argc, char **argv)
   const char *token = "test+token/=&";
   char *claims = NULL;
 
+  cryptolens_MC_set_machine_code(&error, NULL, "configured +/&");
   if (strcmp(method, "Activate") == 0) {
     claims = cryptolens_activate_configured(&error, &options, token, 1234, key, "pc & +/", 60);
+  } else if (strcmp(method, "ActivateDefault") == 0) {
+    claims = cryptolens_activate_configured(&error, &options, token, 1234, key, NULL, 60);
+  } else if (strcmp(method, "ActivateEmpty") == 0) {
+    claims = cryptolens_activate_configured(&error, &options, token, 1234, key, "", 0);
   } else if (strcmp(method, "GetKey") == 0) {
     claims = cryptolens_get_key_configured(&error, &options, token, 1234, key);
   } else if (strcmp(method, "File") == 0) {
@@ -32,8 +40,10 @@ int main(int argc, char **argv)
   } else if (strcmp(method, "InvalidGet") == 0) {
     claims = cryptolens_key_get(&error, token, public_key, 1234, key);
   } else {
+    cryptolens_MC_destroy();
     return 2;
   }
+  cryptolens_MC_destroy();
 
   if (claims) {
     puts(claims);
