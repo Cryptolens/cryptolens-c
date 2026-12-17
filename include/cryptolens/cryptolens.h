@@ -14,6 +14,9 @@ typedef struct cryptolens_RS cryptolens_RS_t;
 #include "request_handler.h"
 #include "response_parser.h"
 #include "signature_verifier.h"
+#ifdef CRYPTOLENS_ENABLE_ML_DSA
+#include "license_server_ml_dsa.h"
+#endif
 
 struct cryptolens {
   cryptolens_RH_t * rh;

@@ -6,15 +6,6 @@
 #include "cryptolens/error.h"
 #include "cryptolens/request_handler.h"
 
-struct cryptolens_RH {
-};
-
-struct cryptolens_RHP_builder {
-};
-
-typedef struct response {
-} response_t;
-
 cryptolens_RH_t *
 cryptolens_RH_new(cryptolens_error_t * e)
 {
@@ -49,6 +40,14 @@ void
 cryptolens_RHP_add_argument(cryptolens_error_t * e, cryptolens_RHP_builder_t * o, char const* key, char const* value)
 {
 }
+
+#ifdef CRYPTOLENS_ENABLE_ML_DSA
+void
+cryptolens_RHP_add_form_argument(cryptolens_error_t * e, cryptolens_RHP_builder_t * o, char const* key, char const* value)
+{
+  cryptolens_RHP_add_argument(e, o, key, value);
+}
+#endif
 
 char *
 cryptolens_RHP_perform(cryptolens_error_t * e, cryptolens_RHP_builder_t * o)
