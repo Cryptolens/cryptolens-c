@@ -52,6 +52,7 @@ error:
   }
 
   free(o);
+  return NULL;
 
 end:
   return o;
@@ -106,6 +107,7 @@ cryptolens_RHP_new(cryptolens_error_t *e, cryptolens_RH_t * rh, char const* meth
 error:
   free(url);
   free(o);
+  return NULL;
 
 end:
   return o;

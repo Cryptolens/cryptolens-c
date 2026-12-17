@@ -7,6 +7,15 @@ extern "C" {
 #endif
 
 #ifdef CRYPTOLENS_ENABLE_ML_DSA
+/* Hosted API. Pass the RSA XML/PEM or ML-DSA-44 Base64/PEM public key.
+ * Returns verified license JSON, or NULL on failure. Free with cryptolens_free_claims.
+ * Apply your application's machine, lease and expiry rules to the returned license. */
+char *cryptolens_key_activate(cryptolens_error_t *error, const char *token,
+    const char *public_key, int product_id, const char *license_key, const char *machine_code);
+char *cryptolens_key_get(cryptolens_error_t *error, const char *token,
+    const char *public_key, int product_id, const char *license_key);
+void cryptolens_free_claims(char *claims);
+
 /* Return the verified license as JSON, owned by the caller and freed with
  * cryptolens_free_ml_dsa_claims. Validate machine, expiry and lease rules before use. */
 char *cryptolens_verify_local_ml_dsa_license(const char *response_json,
@@ -28,7 +37,7 @@ typedef struct {
   cryptolens_license_signature_t signature_algorithm;
 } cryptolens_license_options_t;
 
-/* Returns verified claims JSON. Free it with cryptolens_free_ml_dsa_claims. */
+/* Returns verified claims JSON. Free it with cryptolens_free_claims. */
 char *cryptolens_activate_configured(cryptolens_error_t *error, const cryptolens_license_options_t *options,
     const char *token, int product_id, const char *license_key, const char *machine_code, int floating_time_interval);
 char *cryptolens_get_key_configured(cryptolens_error_t *error, const cryptolens_license_options_t *options,

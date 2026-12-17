@@ -1,0 +1,48 @@
+name: C SDK tests
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  curl:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install build tools and OpenSSL
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates cmake git libcurl4-openssl-dev libssl-dev
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Build with the original RSA API
+        run: |
+          cmake -S . -B legacy
+          cmake --build legacy
+      - name: Test RSA and ML-DSA with libcurl
+        run: |
+          cmake -S . -B build -DCRYPTOLENS_ENABLE_ML_DSA=ON -DCRYPTOLENS_BUILD_TESTS=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+  winhttp:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install OpenSSL
+        run: vcpkg install openssl:x64-windows
+      - name: Configure with WinHTTP
+        run: >
+          cmake -S . -B build -A x64
+          "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DCRYPTOLENS_USE_WINHTTP=ON -DCRYPTOLENS_ENABLE_ML_DSA=ON -DCRYPTOLENS_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Test RSA and ML-DSA with WinHTTP
+        run: ctest --test-dir build -C Release --output-on-failure

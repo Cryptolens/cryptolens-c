@@ -20,6 +20,8 @@ struct cryptolens_RHP_builder {
 
   LPWSTR host;
   LPWSTR endpoint;
+  INTERNET_PORT port;
+  DWORD flags;
 
   char separator;
   char * postfields;
@@ -44,7 +46,7 @@ check_realloc(cryptolens_error_t* e, char** p, size_t* pos, size_t* len, size_t 
 static
 int
 check_realloco(cryptolens_error_t* e, cryptolens_RHP_builder_t * o, size_t n) {
-    return check_realloc(e, &o->postfields, &o->postfields_pos, &o->postfields_len, 1);
+    return check_realloc(e, &o->postfields, &o->postfields_pos, &o->postfields_len, n);
 }
 
 static
@@ -120,30 +122,53 @@ cryptolens_RH_destroy(cryptolens_RH_t * o)
   free(o);
 }
 
+static LPWSTR to_utf16(const char *text)
+{
+  int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, NULL, 0);
+  if (!n) { return NULL; }
+  LPWSTR result = malloc((size_t)n * sizeof(wchar_t));
+  if (result && !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, result, n)) {
+    free(result);
+    return NULL;
+  }
+  return result;
+}
+
 cryptolens_RHP_builder_t *
 cryptolens_RHP_new(cryptolens_error_t *e, cryptolens_RH_t * rh, char const* method)
 {
   cryptolens_RHP_builder_t * o = NULL;
-  int n;
+  if (cryptolens_check_error(e)) { return NULL; }
 
-  if (cryptolens_check_error(e)) { goto error; }
+  o = calloc(1, sizeof(*o));
+  if (!o) { cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_ALLOC_FAILED, 2); return NULL; }
+  o->endpoint = to_utf16(method);
+  if (!o->endpoint) { cryptolens_set_error(e, CRYPTOLENS_ES_RH, 888, 26); goto error; }
 
-  o = (cryptolens_RHP_builder_t *)malloc(sizeof(cryptolens_RHP_builder_t));
-  if (o == NULL) { cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_ALLOC_FAILED, 2); goto error; }
+  if (strncmp(method, "https://", 8) == 0 || strncmp(method, "http://", 7) == 0) {
+    URL_COMPONENTS parts = {0};
+    parts.dwStructSize = sizeof(parts);
+    parts.dwHostNameLength = (DWORD)-1;
+    parts.dwUrlPathLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(o->endpoint, 0, 0, &parts) || !parts.dwHostNameLength || !parts.dwUrlPathLength) {
+      cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
+      goto error;
+    }
 
-  n = MultiByteToWideChar(CP_UTF8, 0, BASE_URL, -1, NULL, 0);
-  if (n == 0) { cryptolens_set_error(e, 888, 1984, 23); goto error; }
-  o->host = malloc(n * sizeof(wchar_t));
-  if (o->host == NULL) { cryptolens_set_error(e, 888, 1984, 24); goto error; }
-  n = MultiByteToWideChar(CP_UTF8, 0, BASE_URL, -1, o->host, n);
-  if (n == 0) { cryptolens_set_error(e, 888, 1984, 25); goto error; }
+    o->host = calloc((size_t)parts.dwHostNameLength + 1, sizeof(wchar_t));
+    if (o->host) { memcpy(o->host, parts.lpszHostName, parts.dwHostNameLength * sizeof(wchar_t)); }
+    o->port = parts.nPort;
+    o->flags = parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
 
-  n = MultiByteToWideChar(CP_UTF8, 0, method, -1, NULL, 0);
-  if (n == 0) { cryptolens_set_error(e, 888, 1984, 26); goto error; }
-  o->endpoint = malloc(n * sizeof(wchar_t));
-  if (o->endpoint == NULL) { cryptolens_set_error(e, 888, 1984, 27); goto error; }
-  n = MultiByteToWideChar(CP_UTF8, 0, method, -1, o->endpoint, n);
-  if (n == 0) { cryptolens_set_error(e, 888, 1984, 28); goto error; }
+    /* WinHttpCrackUrl returns pointers into the original URL buffer. */
+    memmove(o->endpoint, parts.lpszUrlPath, parts.dwUrlPathLength * sizeof(wchar_t));
+    o->endpoint[parts.dwUrlPathLength] = L'\0';
+  } else {
+    o->host = to_utf16(BASE_URL);
+    o->port = INTERNET_DEFAULT_HTTPS_PORT;
+    o->flags = WINHTTP_FLAG_SECURE;
+  }
+  if (!o->host) { cryptolens_set_error(e, CRYPTOLENS_ES_RH, CRYPTOLENS_ER_ALLOC_FAILED, 3); goto error; }
 
   o->rh = rh;
   o->separator = ' ';
@@ -256,7 +281,7 @@ cryptolens_RHP_perform(cryptolens_error_t * e, cryptolens_RHP_builder_t * o)
   if (cryptolens_check_error(e)) { goto error; }
 
 
-  hConnect = WinHttpConnect(o->rh->hSession, o->host, INTERNET_DEFAULT_HTTPS_PORT, 0);
+  hConnect = WinHttpConnect(o->rh->hSession, o->host, o->port, 0);
   if (!hConnect) { cryptolens_set_error(e, 298, 10, 39); goto error; }
 
   hRequest = WinHttpOpenRequest( hConnect
@@ -265,7 +290,7 @@ cryptolens_RHP_perform(cryptolens_error_t * e, cryptolens_RHP_builder_t * o)
                                , NULL
                                , WINHTTP_NO_REFERER
                                , WINHTTP_DEFAULT_ACCEPT_TYPES
-                               , WINHTTP_FLAG_SECURE
+                               , o->flags
                                );
   if (!hRequest) { cryptolens_set_error(e, 298, 10, 40); goto error; }
 
@@ -273,9 +298,9 @@ cryptolens_RHP_perform(cryptolens_error_t * e, cryptolens_RHP_builder_t * o)
   result =  WinHttpSendRequest( hRequest
                                , L"Content-Type: application/x-www-form-urlencoded"
                                , -1L
-                               , (LPVOID *)o->postfields
-                               , (DWORD)o->postfields_pos
-                               , (DWORD)o->postfields_pos
+                               , o->postfields
+                               , (DWORD)(o->postfields_pos - 1)
+                               , (DWORD)(o->postfields_pos - 1)
                                , (DWORD_PTR)0 //NULL
                                );
   if (!result) { cryptolens_set_error(e, 298, 10, 41); goto error; }
@@ -300,10 +325,12 @@ cryptolens_RHP_perform(cryptolens_error_t * e, cryptolens_RHP_builder_t * o)
       len = new_len;
     }
 
-    result = WinHttpReadData(hRequest, response + pos, bytes, NULL);
+    DWORD received = 0;
+    result = WinHttpReadData(hRequest, response + pos, bytes, &received);
     if (!result) { cryptolens_set_error(e, 298, 10, 45); goto error; }
 
-    pos += bytes;
+    if (!received) { break; }
+    pos += received;
   }
 
   if (pos == len) {

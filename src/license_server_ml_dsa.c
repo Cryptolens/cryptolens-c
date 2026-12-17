@@ -3,10 +3,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <openssl/bn.h>
+#include <openssl/core_names.h>
 #include <openssl/evp.h>
+#include <openssl/param_build.h>
+#include <openssl/params.h>
 #include <openssl/pem.h>
 
 #include "cJSON.h"
+#include "server_error.h"
 #include "cryptolens/internal/decode_base64.h"
 #include "cryptolens/license_server_ml_dsa.h"
 #define CRYPTOLENS_COMPILING
@@ -38,10 +43,109 @@ static int string_matches(const cJSON *object, const char *name, const char *exp
   return cJSON_IsString(value) && value->valuestring && strcmp(value->valuestring, expected) == 0;
 }
 
-static EVP_PKEY *read_signing_key(const char *text, int ml_dsa)
+static unsigned char ascii_upper(unsigned char ch)
 {
-  if (strlen(text) > INT_MAX) { return NULL; }
-  if (!ml_dsa || strstr(text, "-----BEGIN ") != NULL) {
+  return ch >= 'a' && ch <= 'z' ? (unsigned char)(ch - 'a' + 'A') : ch;
+}
+
+static int license_key_matches(const cJSON *license, const char *expected)
+{
+  const cJSON *field = cJSON_GetObjectItemCaseSensitive(license, "Key");
+  if (!cJSON_IsString(field) || !field->valuestring) { return 0; }
+
+  const char *actual = field->valuestring;
+  while (*actual && *expected) {
+    if (ascii_upper(*actual++) != ascii_upper(*expected++)) { return 0; }
+  }
+  return *actual == *expected;
+}
+
+/* QuickStart exports the two RSA public parameters in .NET RSAKeyValue order.
+ * Accept just that format. There is no need to evaluate general XML. */
+static const char *skip_space(const char *text)
+{
+  return text + strspn(text, " \t\r\n");
+}
+
+static BIGNUM *read_rsa_number(const char **cursor, const char *open, const char *close)
+{
+  const char *start = skip_space(*cursor);
+  if (strncmp(start, open, strlen(open)) != 0) { return NULL; }
+  start += strlen(open);
+
+  const char *end = strchr(start, '<');
+  if (!end || end == start || end - start > 4096 || strncmp(end, close, strlen(close)) != 0) {
+    return NULL;
+  }
+
+  char value[4097];
+  size_t length = (size_t)(end - start);
+  memcpy(value, start, length);
+  value[length] = '\0';
+
+  cryptolens_error_t error = {0};
+  unsigned char *decoded = NULL;
+  size_t size = 0;
+  cryptolens_IN_decode_base64(&error, value, &decoded, &size);
+  BIGNUM *number = decoded && size ? BN_bin2bn(decoded, (int)size, NULL) : NULL;
+  free(decoded);
+  *cursor = end + strlen(close);
+  return number;
+}
+
+static EVP_PKEY *read_rsa_xml(const char *cursor)
+{
+  EVP_PKEY *key = NULL;
+  EVP_PKEY_CTX *context = NULL;
+  OSSL_PARAM_BLD *builder = NULL;
+  OSSL_PARAM *params = NULL;
+  BIGNUM *n = read_rsa_number(&cursor, "<Modulus>", "</Modulus>");
+  BIGNUM *e = read_rsa_number(&cursor, "<Exponent>", "</Exponent>");
+  cursor = skip_space(cursor);
+  const char end_tag[] = "</RSAKeyValue>";
+  if (!n || !e || strncmp(cursor, end_tag, sizeof(end_tag) - 1) != 0
+      || *skip_space(cursor + sizeof(end_tag) - 1)) {
+    goto cleanup;
+  }
+
+  builder = OSSL_PARAM_BLD_new();
+  if (!builder || !OSSL_PARAM_BLD_push_BN(builder, OSSL_PKEY_PARAM_RSA_N, n)
+      || !OSSL_PARAM_BLD_push_BN(builder, OSSL_PKEY_PARAM_RSA_E, e)) { goto cleanup; }
+
+  params = OSSL_PARAM_BLD_to_param(builder);
+  context = EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL);
+  if (!params || !context || EVP_PKEY_fromdata_init(context) <= 0
+      || EVP_PKEY_fromdata(context, &key, EVP_PKEY_PUBLIC_KEY, params) <= 0) {
+    EVP_PKEY_free(key);
+    key = NULL;
+    goto cleanup;
+  }
+
+  EVP_PKEY_CTX_free(context);
+  context = EVP_PKEY_CTX_new_from_pkey(NULL, key, NULL);
+  if (!context || EVP_PKEY_public_check(context) != 1) {
+    EVP_PKEY_free(key);
+    key = NULL;
+  }
+
+cleanup:
+  EVP_PKEY_CTX_free(context);
+  OSSL_PARAM_free(params);
+  OSSL_PARAM_BLD_free(builder);
+  BN_free(n);
+  BN_free(e);
+  return key;
+}
+
+static EVP_PKEY *read_signing_key(const char *text)
+{
+  if (!text || strlen(text) > INT_MAX) { return NULL; }
+  text = skip_space(text);
+  const char rsa_tag[] = "<RSAKeyValue>";
+  if (strncmp(text, rsa_tag, sizeof(rsa_tag) - 1) == 0) {
+    return read_rsa_xml(text + sizeof(rsa_tag) - 1);
+  }
+  if (strncmp(text, "-----BEGIN ", 11) == 0) {
     BIO *bio = BIO_new_mem_buf(text, (int)strlen(text));
     if (!bio) { return NULL; }
     EVP_PKEY *key = PEM_read_bio_PUBKEY(bio, NULL, NULL, NULL);
@@ -59,7 +163,7 @@ static EVP_PKEY *read_signing_key(const char *text, int ml_dsa)
   }
   const unsigned char *end = der;
   EVP_PKEY *key = d2i_PUBKEY(NULL, &end, (long)size);
-  if (end != der + size) {
+  if (end != der + size || !key || EVP_PKEY_is_a(key, "ML-DSA-44") != 1) {
     EVP_PKEY_free(key);
     key = NULL;
   }
@@ -67,20 +171,19 @@ static EVP_PKEY *read_signing_key(const char *text, int ml_dsa)
   return key;
 }
 
-static cJSON *verify_envelope(const char *response_json, const char *trusted_public_key,
-    int ml_dsa)
+static cJSON *verify_envelope(cryptolens_error_t *request_error, const char *response_json,
+    EVP_PKEY *key, int ml_dsa)
 {
   cryptolens_error_t error = {0};
   cJSON *response = NULL, *signed_payload = NULL;
   const cJSON *status, *payload_b64, *signature_b64;
   unsigned char *payload = NULL, *signature = NULL;
   size_t payload_size = 0, signature_size = 0;
-  EVP_PKEY *key = NULL;
   EVP_MD_CTX *context = NULL;
   char key_id[65];
   cJSON *claims = NULL;
 
-  if (!response_json || !trusted_public_key) { return NULL; }
+  if (!response_json || !key) { return NULL; }
   response = cJSON_ParseWithOpts(response_json, NULL, 1);
   if (ml_dsa) {
     status = cJSON_GetObjectItemCaseSensitive(response, "result");
@@ -92,17 +195,25 @@ static cJSON *verify_envelope(const char *response_json, const char *trusted_pub
     payload_b64 = cJSON_GetObjectItem(response, "licenseKey");
     signature_b64 = cJSON_GetObjectItem(response, "signature");
   }
-  if (!cJSON_IsNumber(status) || status->valuedouble != 0 || !cJSON_IsString(payload_b64)
-      || !cJSON_IsString(signature_b64)) { goto cleanup; }
+  if (!cJSON_IsNumber(status) || status->valuedouble != 0) {
+    if (request_error) {
+      const cJSON *message = cJSON_GetObjectItem(response, "message");
+      int reason = cJSON_IsNumber(status) && cJSON_IsString(message)
+          ? cryptolens_IN_server_error_reason(message->valuestring)
+          : CRYPTOLENS_ER_UNKNOWN_SERVER_REPLY;
+      cryptolens_weak_set_error(request_error, CRYPTOLENS_ES_MAIN, reason, 0);
+    }
+    goto cleanup;
+  }
+  if (!cJSON_IsString(payload_b64) || !cJSON_IsString(signature_b64)) { goto cleanup; }
 
   cryptolens_IN_decode_base64(&error, payload_b64->valuestring, &payload, &payload_size);
   cryptolens_IN_decode_base64(&error, signature_b64->valuestring, &signature, &signature_size);
   if (!payload || !payload_size || !signature || (ml_dsa && signature_size != 2420)
       || memchr(payload, 0, payload_size) != NULL) { goto cleanup; }
 
-  key = read_signing_key(trusted_public_key, ml_dsa);
   context = EVP_MD_CTX_new();
-  if (!key || !context || EVP_PKEY_is_a(key, ml_dsa ? "ML-DSA-44" : "RSA") != 1
+  if (!context || EVP_PKEY_is_a(key, ml_dsa ? "ML-DSA-44" : "RSA") != 1
       || EVP_DigestVerifyInit(context, NULL, ml_dsa ? NULL : EVP_sha256(), NULL, key) != 1
       || EVP_DigestVerify(context, signature, signature_size, payload, payload_size) != 1) { goto cleanup; }
 
@@ -117,7 +228,6 @@ static cJSON *verify_envelope(const char *response_json, const char *trusted_pub
 
 cleanup:
   EVP_MD_CTX_free(context);
-  EVP_PKEY_free(key);
   cJSON_Delete(signed_payload);
   cJSON_Delete(response);
   free(payload);
@@ -125,15 +235,15 @@ cleanup:
   return claims;
 }
 
-static char *verify_license(const char *response_json, const char *public_key,
+static char *verify_license(cryptolens_error_t *error, const char *response_json, EVP_PKEY *key,
     int product_id, const char *license_key, int ml_dsa)
 {
   if (!license_key || !*license_key) { return NULL; }
-  cJSON *signed_payload = verify_envelope(response_json, public_key, ml_dsa);
+  cJSON *signed_payload = verify_envelope(error, response_json, key, ml_dsa);
   const cJSON *license = ml_dsa ? cJSON_GetObjectItemCaseSensitive(signed_payload, "license") : signed_payload;
   const cJSON *product = cJSON_GetObjectItemCaseSensitive(license, "ProductId");
   char *claims = NULL;
-  if (cJSON_IsNumber(product) && product->valuedouble == product_id && string_matches(license, "Key", license_key)) {
+  if (cJSON_IsNumber(product) && product->valuedouble == product_id && license_key_matches(license, license_key)) {
     claims = cJSON_PrintUnformatted(license);
   }
   cJSON_Delete(signed_payload);
@@ -143,7 +253,10 @@ static char *verify_license(const char *response_json, const char *public_key,
 char *cryptolens_verify_local_ml_dsa_license(const char *response_json,
     const char *trusted_public_key_pem, int product_id, const char *license_key)
 {
-  return verify_license(response_json, trusted_public_key_pem, product_id, license_key, 1);
+  EVP_PKEY *key = read_signing_key(trusted_public_key_pem);
+  char *claims = verify_license(NULL, response_json, key, product_id, license_key, 1);
+  EVP_PKEY_free(key);
+  return claims;
 }
 
 char *cryptolens_verify_ml_dsa_activation_file(const char *path,
@@ -170,9 +283,14 @@ cleanup:
   return claims;
 }
 
-void cryptolens_free_ml_dsa_claims(char *claims)
+void cryptolens_free_claims(char *claims)
 {
   cJSON_free(claims);
+}
+
+void cryptolens_free_ml_dsa_claims(char *claims)
+{
+  cryptolens_free_claims(claims);
 }
 
 static char *request_license(cryptolens_error_t *error, const char *endpoint,
@@ -192,15 +310,6 @@ static char *request_license(cryptolens_error_t *error, const char *endpoint,
     return NULL;
   }
 
-  EVP_PKEY *key = read_signing_key(options->public_key, options->signature_algorithm != CRYPTOLENS_LICENSE_RSA);
-  int ml_dsa = key && EVP_PKEY_is_a(key, "ML-DSA-44") == 1;
-  int rsa = key && EVP_PKEY_is_a(key, "RSA") == 1 && strstr(options->public_key, "-----BEGIN ") != NULL;
-  EVP_PKEY_free(key);
-  if ((!ml_dsa && !rsa) || (options->signature_algorithm == CRYPTOLENS_LICENSE_ML_DSA_44 && !ml_dsa)
-      || (options->signature_algorithm == CRYPTOLENS_LICENSE_RSA && !rsa)) {
-    cryptolens_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
-    return NULL;
-  }
   if (options->server_url) {
     const char *base = options->server_url;
     size_t size = strlen(base);
@@ -208,7 +317,7 @@ static char *request_license(cryptolens_error_t *error, const char *endpoint,
         : strncmp(base, "http://", 7) == 0 ? 7 : 0;
     while (size && base[size - 1] == '/') { --size; }
     if (!scheme_length || size <= scheme_length || base[scheme_length] == '/'
-        || strpbrk(base, "@?#") || size > 2000) {
+        || strpbrk(base, "@?#\\ \t\r\n") || size > 2000) {
       cryptolens_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
       return NULL;
     }
@@ -216,8 +325,21 @@ static char *request_license(cryptolens_error_t *error, const char *endpoint,
     endpoint = url;
   }
 
+  EVP_PKEY *key = read_signing_key(options->public_key);
+  int ml_dsa = key && EVP_PKEY_is_a(key, "ML-DSA-44") == 1;
+  int rsa = key && EVP_PKEY_is_a(key, "RSA") == 1;
+  if ((!ml_dsa && !rsa) || (options->signature_algorithm == CRYPTOLENS_LICENSE_ML_DSA_44 && !ml_dsa)
+      || (options->signature_algorithm == CRYPTOLENS_LICENSE_RSA && !rsa)) {
+    EVP_PKEY_free(key);
+    cryptolens_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER, 0);
+    return NULL;
+  }
+
   cryptolens_RH_t *handler = cryptolens_RH_new(error);
-  if (!handler) { return NULL; }
+  if (!handler) {
+    EVP_PKEY_free(key);
+    return NULL;
+  }
   request = cryptolens_RHP_new(error, handler, endpoint);
   if (request) {
     snprintf(product, sizeof product, "%d", product_id);
@@ -241,14 +363,29 @@ static char *request_license(cryptolens_error_t *error, const char *endpoint,
 
     response = cryptolens_RHP_perform(error, request);
     if (response) {
-      claims = verify_license(response, options->public_key, product_id, license_key, ml_dsa);
+      claims = verify_license(error, response, key, product_id, license_key, ml_dsa);
       if (!claims) { cryptolens_weak_set_error(error, CRYPTOLENS_ES_MAIN, CRYPTOLENS_ER_INVALID_SIGNATURE, 0); }
       free(response);
     }
     cryptolens_RHP_destroy(request);
   }
   cryptolens_RH_destroy(handler);
+  EVP_PKEY_free(key);
   return claims;
+}
+
+char *cryptolens_key_activate(cryptolens_error_t *error, const char *token,
+    const char *public_key, int product_id, const char *license_key, const char *machine_code)
+{
+  cryptolens_license_options_t options = {public_key, NULL, CRYPTOLENS_LICENSE_AUTO};
+  return cryptolens_activate_configured(error, &options, token, product_id, license_key, machine_code, 0);
+}
+
+char *cryptolens_key_get(cryptolens_error_t *error, const char *token,
+    const char *public_key, int product_id, const char *license_key)
+{
+  cryptolens_license_options_t options = {public_key, NULL, CRYPTOLENS_LICENSE_AUTO};
+  return cryptolens_get_key_configured(error, &options, token, product_id, license_key);
 }
 
 char *cryptolens_activate_hosted_ml_dsa_license(cryptolens_error_t *error, const char *token,

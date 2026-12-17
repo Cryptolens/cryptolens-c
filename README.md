@@ -1,8 +1,78 @@
 # Cryptolens Client API for C
 
-This branch is under ongoing development.
+## Activating a license
+
+You can use either your RSA public key from [QuickStart](https://app.cryptolens.io/docs/api/v3/QuickStart) or the one-line ML-DSA Publisher Public Key from [Account Security](https://app.cryptolens.io/Security#license-signing-keys). The SDK selects the signature algorithm based on the public key you pass to it.
+
+To use the example below, build the library with OpenSSL 3.5 or later and link your application to the `cryptolens` CMake target.
+
+```sh
+cmake -S . -B build -DCRYPTOLENS_ENABLE_ML_DSA=ON
+cmake --build build
+```
+
+Replace the access token, public key, product ID and license key with your own. The machine code should be unique to the device.
+
+```c
+#include <stdio.h>
+#include <cryptolens/cryptolens.h>
+
+int main(void)
+{
+  const char *token = "YOUR_ACCESS_TOKEN";
+  const char *public_key = "YOUR_PUBLIC_KEY";
+  const int product_id = 1234;
+  const char *key = "YOUR_LICENSE_KEY";
+  const char *machine_code = "YOUR_MACHINE_CODE";
+
+  cryptolens_error_t error = {0};
+  char *license = cryptolens_key_activate(&error, token, public_key, product_id, key, machine_code);
+  if (!license) {
+    printf("Activation failed. Error code %d\n", error.reason);
+    return 1;
+  }
+
+  /* Check the features, machine code and expiry as needed in your application. */
+  puts(license);
+  cryptolens_free_claims(license);
+  return 0;
+}
+```
+
+To retrieve a license without activating a new device, replace the call to `cryptolens_key_activate` with
+
+```c
+char *license = cryptolens_key_get(&error, token, public_key, product_id, key);
+```
+
+Both methods verify the signature, product ID and license key before returning the license as JSON. You can also use a PEM public key. If you already use `cryptolens_activate` with RSA, you can continue using it as before.
+
+### Offline activation
+
+If you have downloaded an ML-DSA activation file, you can verify it without connecting to the API.
+
+```c
+char *license = cryptolens_verify_ml_dsa_activation_file("license.skm", public_key, product_id, key);
+if (license) {
+  /* Use the verified license here. */
+  cryptolens_free_claims(license);
+}
+```
+
+### License Server
+
+To activate a license through your own License Server, set the server address as shown below. Use the License Server response public key for locally signed licenses and the publisher public key for responses signed by Devolens.
+
+```c
+cryptolens_license_options_t options = {public_key, "https://licenses.example.com", CRYPTOLENS_LICENSE_AUTO};
+char *license = cryptolens_activate_configured(&error, &options, token, product_id, key, machine_code, 0);
+```
+
+The last argument is the floating time interval in seconds. Use `0` for a regular activation. To retrieve a license, use `cryptolens_get_key_configured`.
 
 ## Build instructions
+
+For the new methods, use the CMake build above. On Windows, add `-DCRYPTOLENS_USE_WINHTTP=ON` to use WinHTTP instead of libcurl. The Visual Studio project and manual build below cover the original RSA methods.
 
 ### Visual Studio
 
@@ -37,57 +107,6 @@ The example file can also be build manually with GCC or Clang using the followin
 gcc -Iinclude/ -Ithird_party/cJSON/ src/cryptolens.c src/data_object.c src/decode_base64.c src/error.c src/machine_code_computer_static.c src/request_handler_curl.c src/response_parser_cJSON.c src/signature_verifier_openssl.c third_party/cJSON/cJSON.c third_party/openbsd/base64.c third_party/openbsd/strlcpy.c -lcrypto -lssl -lcurl examples/example_activate.c
 ```
 
-## Devolens License Server ML-DSA pilot
+### Running the tests
 
-Build with `-DCRYPTOLENS_ENABLE_ML_DSA=ON` and OpenSSL 3.5 or later. Include `<cryptolens/license_server_ml_dsa.h>` and call `cryptolens_verify_local_ml_dsa_license` with the response JSON, pinned public key PEM, product ID and license key. Free successful results with `cryptolens_free_ml_dsa_claims`.
-
-Request the pilot format from the on-premises License Server with `LicenseFormat=MLDsaV1` on the form POST to `Activate` or `GetKey`. Apply the application's machine, lease and expiry rules to the authenticated claims. Existing RSA requests use the established SDK methods.
-
-## Hosted ML-DSA licenses
-
-With ML-DSA enabled, call `cryptolens_activate_hosted_ml_dsa_license(&error, token, publisher_key_pem, product_id, license_key, machine_code)` or `cryptolens_get_hosted_ml_dsa_license(&error, token, publisher_key_pem, product_id, license_key)`. Free the returned JSON with `cryptolens_free_ml_dsa_claims`.
-
-These methods send `LicenseFormat=MLDsaV1` to `https://api.cryptolens.io` and verify the response using your trusted publisher public key before returning claims. Use GetKey to retrieve license state without activating a device. Your application still applies its license policy to the verified claims.
-
-## Choose the signature algorithm in configuration
-
-The configured Activate and GetKey methods return verified claims. RSA is the zero-initialized default and uses PEM. Set `signature_algorithm` to `CRYPTOLENS_LICENSE_AUTO` to infer the algorithm from the public key. To use ML-DSA-44, supply the trusted public key as a PEM string or a single line of standard Base64 containing its DER SubjectPublicKeyInfo, without the PEM header and footer. The existing ML-DSA verification helpers accept both key encodings.
-
-Replace the example strings with your trusted public key, access token, and license key. Set the machine code and product ID for your application. For on-premises licensing, set `options.server_url` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
-
-Build with `CRYPTOLENS_ENABLE_ML_DSA=ON`. Use RSA PEM for RSA or a PEM or one-line key for ML-DSA-44. `CRYPTOLENS_LICENSE_AUTO` selects the online algorithm from the key. The file loader shown verifies an ML-DSA file against the expected product ID and license key. Use the existing RSA offline verification path for RSA files.
-
-Call the operation you need. Activate can assign a device, GetKey reads the license, and loading a file works offline.
-
-```c
-#include <cryptolens/license_server_ml_dsa.h>
-
-const char *public_key = "YOUR_ONE_LINE_ML_DSA_44_PUBLIC_KEY";
-const char *token = "YOUR_ACTIVATE_AND_GET_KEY_ACCESS_TOKEN";
-const char *key = "YOUR_LICENSE_KEY";
-const int product_id = 1234;
-
-cryptolens_license_options_t options = {0};
-options.public_key = public_key;
-options.signature_algorithm = CRYPTOLENS_LICENSE_AUTO;
-
-cryptolens_error_t activate_error = {0};
-cryptolens_error_t get_error = {0};
-char *activated = cryptolens_activate_configured(
-    &activate_error, &options, token, product_id, key, machine_code, 0);
-char *current = cryptolens_get_key_configured(
-    &get_error, &options, token, product_id, key);
-char *loaded = cryptolens_verify_ml_dsa_activation_file(
-    "license.skm", public_key, product_id, key);
-
-/* Check the results and use the claims before freeing them. */
-cryptolens_free_ml_dsa_claims(activated);
-cryptolens_free_ml_dsa_claims(current);
-cryptolens_free_ml_dsa_claims(loaded);
-```
-
-### Verifying ML-DSA activation files
-
-Call `cryptolens_verify_ml_dsa_activation_file` with the downloaded `.skm` path, the trusted publisher public key in SubjectPublicKeyInfo PEM, the expected product ID, and the expected license key. The file loader accepts files up to 8 MiB and returns the verified license claims.
-
-For a response signed by a local License Server, use `cryptolens_verify_local_ml_dsa_license` with the trusted License Server response public key. If the server forwards a hosted response, verify it with the trusted publisher public key. Apply the application's expiry, machine, and lease rules to the authenticated claims.
+Add `-DCRYPTOLENS_BUILD_TESTS=ON` to the CMake command above, rebuild and run `ctest --test-dir build -C Release --output-on-failure` for a Release build. The tests use Node.js 24.7 or later to sign test licenses and run a local server. No account is needed.

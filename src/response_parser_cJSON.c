@@ -6,14 +6,14 @@
 #include "cJSON.h"
 
 #include "cryptolens/cryptolens.h"
+#include "server_error.h"
 
 
 size_t
 strlcpy(char *dst, const char *src, size_t dsize);
 
-static
 int
-activate_parse_server_error_message(char const* server_response)
+cryptolens_IN_server_error_reason(char const* server_response)
 {
   if (server_response == NULL) { return CRYPTOLENS_ER_UNKNOWN_SERVER_REPLY; }
 
@@ -82,7 +82,7 @@ cryptolens_RP_parse_activate_response(
       goto error;
     }
 
-    int reason = activate_parse_server_error_message(message->valuestring);
+    int reason = cryptolens_IN_server_error_reason(message->valuestring);
     cryptolens_set_error(e, CRYPTOLENS_ES_MAIN, reason, 0);
     goto error;
   }
@@ -156,7 +156,7 @@ cryptolens_RP_parse_activate_floating_response(
       goto error;
     }
 
-    int reason = activate_parse_server_error_message(message->valuestring);
+    int reason = cryptolens_IN_server_error_reason(message->valuestring);
     cryptolens_set_error(e, CRYPTOLENS_ES_MAIN, reason, 0);
     goto error;
   }
@@ -222,7 +222,7 @@ cryptolens_RP_parse_deactivate_response(
       goto error;
     }
 
-    int reason = activate_parse_server_error_message(message->valuestring);
+    int reason = cryptolens_IN_server_error_reason(message->valuestring);
     cryptolens_set_error(e, CRYPTOLENS_ES_MAIN, reason, 0);
     goto error;
   }
@@ -261,7 +261,7 @@ cryptolens_RP_parse_deactivate_floating_response(
       goto error;
     }
 
-    int reason = activate_parse_server_error_message(message->valuestring);
+    int reason = cryptolens_IN_server_error_reason(message->valuestring);
     cryptolens_set_error(e, CRYPTOLENS_ES_MAIN, reason, 0);
     goto error;
   }
@@ -384,7 +384,7 @@ cryptolens_RP_parse_DO_list(
       goto error;
     }
 
-    int reason = activate_parse_server_error_message(message->valuestring);
+    int reason = cryptolens_IN_server_error_reason(message->valuestring);
     cryptolens_set_error(e, CRYPTOLENS_ES_MAIN, reason, 0);
     goto error;
   }
@@ -433,7 +433,7 @@ cryptolens_RP_parse_DO_add(
       goto error;
     }
 
-    int reason = activate_parse_server_error_message(message->valuestring);
+    int reason = cryptolens_IN_server_error_reason(message->valuestring);
     cryptolens_set_error(e, CRYPTOLENS_ES_MAIN, reason, 0);
     goto error;
   }
@@ -479,7 +479,7 @@ cryptolens_RP_parse_DO_additive(
       goto error;
     }
 
-    int reason = activate_parse_server_error_message(message->valuestring);
+    int reason = cryptolens_IN_server_error_reason(message->valuestring);
     cryptolens_set_error(e, CRYPTOLENS_ES_MAIN, reason, 0);
     goto error;
   }
