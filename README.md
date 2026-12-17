@@ -11,7 +11,9 @@ cmake -S . -B build -DCRYPTOLENS_ENABLE_ML_DSA=ON
 cmake --build build
 ```
 
-Replace the access token, public key, product ID and license key with your own. The machine code should be unique to the device. If you have already set it with `cryptolens_MC_set_machine_code`, you can pass `NULL` to use that value.
+Replace the access token, public key, product ID and license key with your own. The machine code should be unique to the device.
+
+If you use `cryptolens_MC_set_machine_code`, include `<cryptolens/machine_code_computer_static.h>`. You can then pass `NULL` as the machine code when activating the license.
 
 ```c
 #include <stdio.h>
@@ -47,7 +49,9 @@ char *license = cryptolens_key_get(&error, token, public_key, product_id, key);
 
 Both methods verify the signature, product ID and license key before returning the license as JSON. You can also use a PEM public key. If you already use `cryptolens_activate` with RSA, you can continue using it as before.
 
-If you get `CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED` (30) with RSA, check that your access token allows the API to return the license key. The SDK needs it to check that the signed license belongs to the key you requested.
+If either method fails, you can find the error code in `error.reason`. The named error codes are defined in [error.h](include/cryptolens/error.h).
+
+If you get `CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED` (30), check that your access token allows the API to return the license key. This applies to both RSA and ML-DSA.
 
 ### Offline activation
 

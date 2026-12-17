@@ -25,6 +25,10 @@ cryptolens_IN_server_error_reason(char const* server_response)
     return CRYPTOLENS_ER_ACCESS_DENIED;
   }
 
+  if (0 == strcmp(server_response, "MLDsaV1 requires permission to return the license key.")) {
+    return CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED;
+  }
+
   if (0 == strcmp(server_response, "The input parameters were incorrect.")) {
     return CRYPTOLENS_ER_INCORRECT_INPUT_PARAMETER;
   }

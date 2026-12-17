@@ -20,7 +20,7 @@
 #define CRYPTOLENS_ER_KEY_NOT_FOUND 27
 #define CRYPTOLENS_ER_KEY_BLOCKED 28
 #define CRYPTOLENS_ER_DEVICE_LIMIT_REACHED 29
-/* The signed RSA response omitted Key. Check the access token's field permissions. */
+/* The RSA response omitted Key or the API denied permission to return it for ML-DSA. */
 #define CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED 30
 
 typedef struct cryptolens_error {

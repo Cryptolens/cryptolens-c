@@ -127,6 +127,13 @@ test('RSA reports a missing license key for restricted Activate and GetKey respo
   }
 });
 
+test('ML-DSA reports restricted tokens for Activate and GetKey', async () => {
+  for (const method of ['Activate', 'GetKey']) {
+    reply = { result: 1, message: 'MLDsaV1 requires permission to return the license key.' };
+    assert.equal(await sdk(method, ml.dashboardKey), 'error 30');
+  }
+});
+
 test('missing keys do not mask invalid signatures, products or malformed claims', async () => {
   reply = rsa.response({ ...license, Key: null });
   const signature = Buffer.from(reply.signature, 'base64');
