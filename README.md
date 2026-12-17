@@ -90,22 +90,18 @@ This will create the `Cryptolens.lib` file in `vsprojects/Cryptolens/Cryptolens/
 
 The `Cryptolens.lib` file can then be used in another project, together with the include files in the
 `include/` directory. The `examples/CryptolensExamples` project is setup to build the example file
-`examples/example_activate_external.c` in this way.
+`examples/example_external_activate.c` in this way.
 
 Thus, to build the example project, first build the library in `vsprojects/Cryptolens` and then build the example
 project in `examples/CryptolensExamples`.
 
 ### CMake
 
-There is a `CMakeLists.txt` in the root of the repository which can be used to build the library. The examples can
-be built using the `CMakeLists.txt` in `examples/`.
+To build the examples, run the following commands from the root of the repository.
 
-The following commands, when ran from the root of the repository, builds the examples:
-```
-mkdir build
-cd build
-cmake ../examples
-make
+```sh
+cmake -S examples -B build-examples
+cmake --build build-examples
 ```
 
 ### GCC/Clang

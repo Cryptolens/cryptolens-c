@@ -163,6 +163,20 @@ test('ML-DSA file verification checks license identity and accepts mixed case', 
   assert.equal(await sdk('File', ml.pem, 'abcd-efgi', path), 'invalid file');
 });
 
+test('ML-DSA preserves License Server errors with Result and Message', async () => {
+  reply = { Result: 1, Message: 'Cannot activate the new device as the limit has been reached.' };
+  assert.equal(await sdk('Activate', ml.dashboardKey), 'error 29');
+
+  reply = { Result: 1, Message: 'Could not find the key.' };
+  assert.equal(await sdk('GetKey', ml.dashboardKey), 'error 27');
+});
+
+test('ML-DSA still requires a lowercase result for success', async () => {
+  const { signedPayload, signature } = ml.response();
+  reply = { Result: 0, Message: 'Could not find the key.', signedPayload, signature };
+  assert.equal(await sdk('GetKey', ml.dashboardKey), 'error 22');
+});
+
 test('legacy License Server RSA envelopes are still supported', async () => {
   const { licenseKey, signature } = rsa.response();
   reply = { Result: 0, LicenseKey: licenseKey, Signature: signature };

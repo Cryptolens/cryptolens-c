@@ -6,15 +6,6 @@
 #include "cryptolens/error.h"
 #include "cryptolens/request_handler.h"
 
-struct cryptolens_RH {
-};
-
-struct cryptolens_RHP_builder {
-};
-
-typedef struct response {
-} response_t;
-
 cryptolens_RH_t *
 cryptolens_RH_new(cryptolens_error_t * e)
 {

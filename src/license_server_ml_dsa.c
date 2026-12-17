@@ -197,8 +197,12 @@ static cJSON *verify_envelope(cryptolens_error_t *request_error, const char *res
   }
   if (!cJSON_IsNumber(status) || status->valuedouble != 0) {
     if (request_error) {
+      /* License Server uses Result for errors, even when ML-DSA was requested. */
+      if (ml_dsa && !status) {
+        status = cJSON_GetObjectItemCaseSensitive(response, "Result");
+      }
       const cJSON *message = cJSON_GetObjectItem(response, "message");
-      int reason = cJSON_IsNumber(status) && cJSON_IsString(message)
+      int reason = cJSON_IsNumber(status) && status->valuedouble != 0 && cJSON_IsString(message)
           ? cryptolens_IN_server_error_reason(message->valuestring)
           : CRYPTOLENS_ER_UNKNOWN_SERVER_REPLY;
       cryptolens_weak_set_error(request_error, CRYPTOLENS_ES_MAIN, reason, 0);

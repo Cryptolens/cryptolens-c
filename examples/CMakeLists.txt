@@ -1,5 +1,5 @@
-cmake_minimum_required (VERSION 3.0.2)
-project (cryptolens_examples)
+cmake_minimum_required(VERSION 3.0.2...3.31)
+project(cryptolens_examples C)
 
 add_subdirectory ("../" "cryptolens-c")
 
@@ -8,28 +8,21 @@ target_link_libraries(example_external_activate cryptolens)
 
 add_executable(example_data_object_list example_data_object_list.c)
 target_link_libraries(example_data_object_list cryptolens)
-target_link_libraries(example_data_object_list curl crypto ssl)
 
 add_executable(example_activate example_activate.c)
 target_link_libraries(example_activate cryptolens)
-target_link_libraries(example_activate curl crypto ssl)
 
 add_executable(example_activate_floating example_activate_floating.c)
 target_link_libraries(example_activate_floating cryptolens)
-target_link_libraries(example_activate_floating curl crypto ssl)
 
 add_executable(example_data_object_add  example_data_object_add.c)
 target_link_libraries(example_data_object_add cryptolens)
-target_link_libraries(example_data_object_add curl crypto ssl)
 
 add_executable(example_data_object_increment example_data_object_increment.c)
 target_link_libraries(example_data_object_increment cryptolens)
-target_link_libraries(example_data_object_increment curl crypto ssl)
 
 add_executable(example_data_object_decrement example_data_object_decrement.c)
 target_link_libraries(example_data_object_decrement cryptolens)
-target_link_libraries(example_data_object_decrement curl crypto ssl)
 
 add_executable(example_deactivate example_deactivate.c)
 target_link_libraries(example_deactivate cryptolens)
-target_link_libraries(example_deactivate curl crypto ssl)

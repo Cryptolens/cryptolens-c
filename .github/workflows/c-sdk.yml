@@ -22,6 +22,10 @@ jobs:
         run: |
           cmake -S . -B legacy
           cmake --build legacy
+      - name: Build the standalone examples with libcurl
+        run: |
+          cmake -S examples -B build-examples
+          cmake --build build-examples
       - name: Test RSA and ML-DSA with libcurl
         run: |
           cmake -S . -B build -DCRYPTOLENS_ENABLE_ML_DSA=ON -DCRYPTOLENS_BUILD_TESTS=ON
@@ -46,3 +50,7 @@ jobs:
         run: cmake --build build --config Release
       - name: Test RSA and ML-DSA with WinHTTP
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Build the standalone examples with WinHTTP
+        run: |
+          cmake -S examples -B build-examples -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DCRYPTOLENS_USE_WINHTTP=ON
+          cmake --build build-examples --config Release

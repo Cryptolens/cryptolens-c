@@ -37,8 +37,9 @@ cryptolens_init(
 error_sv:
   cryptolens_SV_destroy(o->signature_verifier);
 error_rh:
-  cryptolens_RH_destroy(o->rh);
+  if (o->rh) { cryptolens_RH_destroy(o->rh); }
   free(o);
+  o = NULL;
 error_malloc:
 end:
   return o;
