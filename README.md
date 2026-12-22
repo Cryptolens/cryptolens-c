@@ -1,4 +1,10 @@
-# Cryptolens Client API for C
+# Devolens C SDK for Software Licensing
+
+[Devolens](https://devolens.com/) (formerly Cryptolens) helps you activate license keys and verify digitally signed licenses in your C applications.
+
+For example, if you sell software that runs on an industrial controller, you can use the controller's serial number as the machine code when you [activate a device license](#activating-a-license).
+
+If the controller has no internet connection, you can transfer a signed ML-DSA activation file to it and [verify the file offline](#offline-activation).
 
 We recommend using our [C++ SDK](https://github.com/Cryptolens/cryptolens-cpp) whenever possible, as it supports more methods than the C SDK.
 
