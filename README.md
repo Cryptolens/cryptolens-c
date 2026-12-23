@@ -2,26 +2,30 @@
 
 [Devolens](https://devolens.com/) (formerly Cryptolens) helps you activate license keys and verify digitally signed licenses in your C applications.
 
-For example, if you sell software that runs on an industrial controller, you can use the controller's serial number as the machine code when you [activate a device license](#activating-a-license).
+## Supported licensing models
 
-If the controller has no internet connection, you can transfer a signed ML-DSA activation file to it and [verify the file offline](#offline-activation).
+- Activate a license on a device and check expiry dates and feature flags in the verified JSON.
+- Verify a downloaded ML-DSA activation file offline.
+- Request a floating seat from a License Server or [deduct credits](#usage-based-licensing-and-feature-tracking) for individual operations.
 
-We recommend using our [C++ SDK](https://github.com/Cryptolens/cryptolens-cpp) whenever possible, as it supports more methods than the C SDK.
+[Installation](#installation) | [Activate a license](#activating-a-license) | [Offline activation](#offline-activation) | [Error codes](ERRORS.md)
 
-## Activating a license
+## Installation
 
-You can use either your RSA public key from [QuickStart](https://app.cryptolens.io/docs/api/v3/QuickStart) or the one-line ML-DSA Publisher Public Key from [Account Security](https://app.cryptolens.io/Security#license-signing-keys). The SDK selects the signature algorithm based on the public key you pass to it.
-
-To use the example below, build the library with OpenSSL 3.5 or later and link your application to the `cryptolens` CMake target.
+Build the library from the repository root with CMake and OpenSSL 3.5 or later. Link your application to the `cryptolens` target.
 
 ```sh
 cmake -S . -B build -DCRYPTOLENS_ENABLE_ML_DSA=ON
 cmake --build build
 ```
 
-Replace the access token, public key, product ID and license key with your own. The machine code should be unique to the device.
+On Windows, add `-DCRYPTOLENS_USE_WINHTTP=ON` to the first command to use WinHTTP instead of libcurl. If your application uses C++, the [C++ SDK](https://github.com/Cryptolens/cryptolens-cpp) provides a wider range of methods.
 
-If you use `cryptolens_MC_set_machine_code`, include `<cryptolens/machine_code_computer_static.h>`. You can then pass `NULL` as the machine code when activating the license.
+## Activating a license
+
+You can use either your RSA public key from [QuickStart](https://app.cryptolens.io/docs/api/v3/QuickStart) or the one-line ML-DSA Publisher Public Key from [Account Security](https://app.cryptolens.io/Security#license-signing-keys). The SDK selects the signature algorithm based on the public key you pass to it.
+
+Create an [access token](https://app.cryptolens.io/User/AccessToken) with **Activate** permission. Replace the sample values with your token, public key, product ID and license key. Use a stable machine code that identifies this device.
 
 ```c
 #include <stdio.h>
@@ -49,17 +53,21 @@ int main(void)
 }
 ```
 
-To retrieve a license without activating a new device, replace the call to `cryptolens_key_activate` with
+If you use `cryptolens_MC_set_machine_code`, include `<cryptolens/machine_code_computer_static.h>`. You can then pass `NULL` as the machine code when activating the license.
+
+### License lookup
+
+To look up a key without registering another device, use a token with **Get Key** permission and replace the activation call with this line.
 
 ```c
 char *license = cryptolens_key_get(&error, token, public_key, product_id, key);
 ```
 
-Both methods verify the signature, product ID and license key before returning the license as JSON. You can also use a PEM public key. If you already use `cryptolens_activate` with RSA, you can continue using it as before.
+Both functions verify the signature, product ID and license key. Check the returned JSON for the features, expiry date and device restrictions that apply to your application. Call `cryptolens_free_claims` when you finish reading it.
 
 If either method fails, check `error.reason` and `error.subsystem`. See [Error codes](ERRORS.md) for details.
 
-If you get `CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED` (30), check that your access token allows the API to return the license key. This applies to both RSA and ML-DSA.
+Error `CRYPTOLENS_ER_LICENSE_KEY_NOT_RETURNED` (30) means the signed response is missing `Key`. If you use field masking, include this field so the SDK can compare it with the key you supplied.
 
 ### Offline activation
 
@@ -82,24 +90,31 @@ cryptolens_license_options_t options = {public_key, "https://licenses.example.co
 char *license = cryptolens_activate_configured(&error, &options, token, product_id, key, machine_code, 0);
 ```
 
-The last argument is the floating time interval in seconds. Use `0` for a regular activation. To retrieve a license, use `cryptolens_get_key_configured`.
+The last argument is the floating interval in seconds. Use `0` for a regular activation. For a floating license, pass a positive interval and renew the seat before it expires. To look up a key on the same server, use `cryptolens_get_key_configured`.
+
+## Common use cases
+
+- **Software bundled with hardware.** If the license belongs to an industrial controller, use its serial number as the machine code. Check the same value against the license when your software starts.
+- **Disconnected devices.** Transfer the signed `.skm` file to the device and [verify it locally](#offline-activation) with the public key for the signer.
+
+## Usage-based licensing and feature tracking
+
+For [usage-based licensing](https://help.cryptolens.io/licensing-models/usage-based), store the number of credits in a data object on the license. Call `cryptolens_DO_key_decrement` before starting a job. Enable the lower bound and set it to zero. Run the job only if the debit succeeds. Use `cryptolens_DO_key_increment` to add credits from a trusted service. See the [data object functions](include/cryptolens/data_objects.h).
+
+To [collect feature usage data](https://help.cryptolens.io/examples/data-collection), report an event such as `JobCompleted` through the Web API’s `AI/RegisterEvent` endpoint. This is a separate request and leaves the balance unchanged.
 
 ## Build instructions
 
-For the new methods, use the CMake build above. On Windows, add `-DCRYPTOLENS_USE_WINHTTP=ON` to use WinHTTP instead of libcurl. The Visual Studio project and manual build below cover the original RSA methods.
+> Use the [installation steps](#installation) for the current API. The Visual Studio and manual GCC/Clang instructions below cover the original RSA implementation. Existing applications can keep using `cryptolens_activate`.
 
 ### Visual Studio
 
-Build the project in `vsprojects/Cryptolens` with some platform and configuration (e.g. `Win32` and `Debug`).
-This will create the `Cryptolens.lib` file in `vsprojects/Cryptolens/Cryptolens/$(Configuration)` or 
-`vsprojects/Cryptolens/Cryptolens/x64/$(Configuration)` for platforms `Win32` and `x64`, respectively.
+Build `vsprojects/Cryptolens` for your target platform and configuration. Visual Studio writes `Cryptolens.lib` to the following directories.
 
-The `Cryptolens.lib` file can then be used in another project, together with the include files in the
-`include/` directory. The `examples/CryptolensExamples` project is setup to build the example file
-`examples/example_external_activate.c` in this way.
+- **Win32** — `vsprojects/Cryptolens/Cryptolens/$(Configuration)`
+- **x64** — `vsprojects/Cryptolens/Cryptolens/x64/$(Configuration)`
 
-Thus, to build the example project, first build the library in `vsprojects/Cryptolens` and then build the example
-project in `examples/CryptolensExamples`.
+Link the library and add `include/` to your include path. To try `examples/example_external_activate.c`, build `examples/CryptolensExamples` after building the library.
 
 ### CMake
 
@@ -112,11 +127,16 @@ cmake --build build-examples
 
 ### GCC/Clang
 
-The example file can also be build manually with GCC or Clang using the following command (run from the root of the repository):
+To compile `examples/example_activate.c` directly, run this command from the repository root.
+
 ```
 gcc -Iinclude/ -Ithird_party/cJSON/ src/cryptolens.c src/data_object.c src/decode_base64.c src/error.c src/machine_code_computer_static.c src/request_handler_curl.c src/response_parser_cJSON.c src/signature_verifier_openssl.c third_party/cJSON/cJSON.c third_party/openbsd/base64.c third_party/openbsd/strlcpy.c -lcrypto -lssl -lcurl examples/example_activate.c
 ```
 
 ### Running the tests
 
-Add `-DCRYPTOLENS_BUILD_TESTS=ON` to the CMake command above, rebuild and run `ctest --test-dir build -C Release --output-on-failure` for a Release build. The tests use Node.js 24.7 or later to sign test licenses and run a local server. No account is needed.
+Add `-DCRYPTOLENS_BUILD_TESTS=ON` to the first [installation command](#installation), rebuild and run `ctest --test-dir build -C Release --output-on-failure` for a Release build. The tests use Node.js 24.7 or later to sign test licenses and run a local server. No account is needed.
+
+## AI-assisted integration
+
+Use the [Devolens skills](https://help.cryptolens.io/getting-started/build-with-ai) with your coding assistant to add activation to a C application or handle a failed license check. The [Devolens MCP server](https://help.cryptolens.io/getting-started/mcp) lets an assistant work with your account using the permissions you grant.
